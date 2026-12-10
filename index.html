@@ -910,7 +910,8 @@ function loadCSV() {
       const dataLines  = firstLower.includes("date") ? lines.slice(1) : lines;
 
       const DATES = dataLines.reduce((acc, str) => {
-        const parts = str.split("/");
+        // column A only; other columns (e.g. YoN) are ignored
+        const parts = str.split(",")[0].replace(/"/g, "").split("/");
         if (parts.length === 3) {
           const [d, m, y] = parts.map(Number);
           if (d && m && y) {
