@@ -1351,7 +1351,7 @@ function renderCalendar() {
     cell.className = "cal-day " + (hasH ? "has-heart" : "normal") + (key === todayKey ? " today" : "");
 
     if (hasH) {
-      cell.innerHTML = `<span class="day-num">${day}</span><span class="day-heart">${[..._calDates.get(key)].map(t => t === "N" ? "🧑‍🤝‍🧑" : "🤍").join("")}</span>`;
+      cell.innerHTML = `<span class="day-num">${day}</span><span class="day-heart">${[..._calDates.get(key)].map(t => t === "N" ? "☕" : "🤍").join("")}</span>`;
     } else {
       cell.innerHTML = `<span class="day-num">${day}</span>`;
     }
