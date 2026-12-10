@@ -1126,7 +1126,7 @@ function renderYearChart({ years, ynYear }) {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { display: true },
+        legend: { display: false },
         tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y}` } }
       },
       scales: {
@@ -1183,7 +1183,7 @@ function renderMonthCharts({ years, yrMonthMap, ynMonth }) {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { display: true },
+          legend: { display: false },
           tooltip: {
             callbacks: {
               title: ctx => MONTHS_LONG[ctx[0].dataIndex] + " " + year,
