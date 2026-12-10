@@ -910,13 +910,17 @@ function loadCSV() {
       const dataLines  = firstLower.includes("date") ? lines.slice(1) : lines;
 
       const DATES = dataLines.reduce((acc, str) => {
-        // column A only; other columns (e.g. YoN) are ignored
-        const parts = str.split(",")[0].replace(/"/g, "").split("/");
+        // column A = date, column B = Y or N (blank counts as Y)
+        const cols  = str.replace(/"/g, "").split(",");
+        const parts = cols[0].split("/");
         if (parts.length === 3) {
           const [d, m, y] = parts.map(Number);
           if (d && m && y) {
             const date = new Date(y, m - 1, d);
-            if (!isNaN(date)) acc.push(date);
+            if (!isNaN(date)) {
+              date.type = (cols[1] || "").trim().toUpperCase() === "N" ? "N" : "Y";
+              acc.push(date);
+            }
           }
         }
         return acc;
@@ -955,9 +959,18 @@ const WEEKDAY_COLORS = [
 // One distinct colour per year (extendable)
 const YEAR_PALETTE = ["#4a6fa5","#c8714a","#6b8f71","#7c5c8a","#c9a84c","#3d8b8b"];
 
-const MONTH_HOVER = "#c8714a";
-const YEAR_COLOR  = "#6b8f71";
-const YEAR_HOVER  = "#3d8b8b";
+const TYPE_COLORS = { Y: "#c8714a", N: "#4a6fa5" };
+
+// Two bar series (Y and N); countsFor(type) returns that type's values
+function ynDatasets(countsFor) {
+  return ["Y", "N"].map(type => ({
+    label: type,
+    data: countsFor(type),
+    backgroundColor: TYPE_COLORS[type],
+    borderRadius: 5,
+    borderSkipped: false,
+  }));
+}
 
 /* ──────────────────────────────────────────────
    HELPERS
@@ -1005,6 +1018,16 @@ function computeStats(DATES) {
     yrMonthMap[y][d.getMonth()]++;
   });
 
+  // Same breakdowns split by Y / N
+  const ynYear = {}, ynMonth = {};
+  ["Y", "N"].forEach(t => {
+    const subset = DATES.filter(d => d.type === t);
+    ynYear[t]  = years.map(y => subset.filter(d => String(d.getFullYear()) === y).length);
+    ynMonth[t] = {};
+    years.forEach(y => { ynMonth[t][y] = new Array(12).fill(0); });
+    subset.forEach(d => ynMonth[t][d.getFullYear()][d.getMonth()]++);
+  });
+
   // Month totals aggregated across ALL years (for top-3)
   const moCounts = new Array(12).fill(0);
   DATES.forEach(d => moCounts[d.getMonth()]++);
@@ -1015,7 +1038,7 @@ function computeStats(DATES) {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3);
 
-  return { total, earliest, latest, wdCounts, yrMap, years, yrMonthMap, moCounts, top3 };
+  return { total, earliest, latest, wdCounts, yrMap, years, yrMonthMap, ynYear, ynMonth, moCounts, top3 };
 }
 
 /* ──────────────────────────────────────────────
@@ -1091,27 +1114,20 @@ function renderDonut({ wdCounts }) {
 /* ──────────────────────────────────────────────
    YEAR BAR CHART
    ────────────────────────────────────────────── */
-function renderYearChart({ years, yrMap }) {
+function renderYearChart({ years, ynYear }) {
   const ctx = document.getElementById("yearChart").getContext("2d");
   new Chart(ctx, {
     type: "bar",
     data: {
       labels: years,
-      datasets: [{
-        label: "Entries",
-        data: years.map(y => yrMap[y]),
-        backgroundColor: years.map((_, i) => YEAR_PALETTE[i % YEAR_PALETTE.length] + "cc"),
-        hoverBackgroundColor: YEAR_HOVER,
-        borderRadius: 6,
-        borderSkipped: false,
-      }]
+      datasets: ynDatasets(type => ynYear[type])
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.y} entries` } }
+        legend: { display: true },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y}` } }
       },
       scales: {
         x: {
@@ -1133,20 +1149,15 @@ function renderYearChart({ years, yrMap }) {
 /* ──────────────────────────────────────────────
    MONTHLY CHARTS — one per year (latest year first)
    ────────────────────────────────────────────── */
-function renderMonthCharts({ years, yrMonthMap }) {
+function renderMonthCharts({ years, yrMonthMap, ynMonth }) {
   const container = document.getElementById("month-charts-container");
   container.innerHTML = ""; // clear placeholder
 
-  // Display latest year first, but keep each year's palette colour
-  // tied to its original (ascending) position so colours stay stable.
+  // Display latest year first
   const orderedYears = [...years].reverse();
 
   orderedYears.forEach((year, orderIdx) => {
-    const yi      = years.indexOf(year);
-    const color   = YEAR_PALETTE[yi % YEAR_PALETTE.length];
-    const counts  = yrMonthMap[year];
-    const maxVal  = Math.max(...counts);
-    const bgColors = counts.map(v => v === maxVal && maxVal > 0 ? MONTH_HOVER : color + "bb");
+    const counts = yrMonthMap[year];
 
     // Wrapper card
     const card = document.createElement("div");
@@ -1166,24 +1177,17 @@ function renderMonthCharts({ years, yrMonthMap }) {
       type: "bar",
       data: {
         labels: MONTHS_SHORT,
-        datasets: [{
-          label: "Entries",
-          data: counts,
-          backgroundColor: bgColors,
-          hoverBackgroundColor: MONTH_HOVER,
-          borderRadius: 5,
-          borderSkipped: false,
-        }]
+        datasets: ynDatasets(type => ynMonth[type][year])
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { display: false },
+          legend: { display: true },
           tooltip: {
             callbacks: {
               title: ctx => MONTHS_LONG[ctx[0].dataIndex] + " " + year,
-              label: ctx => ` ${ctx.parsed.y} entries`
+              label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y}`
             }
           }
         },
@@ -1298,15 +1302,16 @@ function startTimer(earliest) {
 /* ──────────────────────────────────────────────
    HEART CALENDAR
    ────────────────────────────────────────────── */
-let _calDates = new Set(); // "YYYY-MM-DD" strings
+let _calDates = new Map(); // "YYYY-MM-DD" -> Set of "Y" / "N"
 let _calYear  = 0;
 let _calMonth = 0; // 0-indexed
 
 function buildCalDateSet(DATES) {
-  const s = new Set();
+  const s = new Map();
   DATES.forEach(d => {
     const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-    s.add(key);
+    if (!s.has(key)) s.set(key, new Set());
+    s.get(key).add(d.type);
   });
   return s;
 }
@@ -1346,7 +1351,7 @@ function renderCalendar() {
     cell.className = "cal-day " + (hasH ? "has-heart" : "normal") + (key === todayKey ? " today" : "");
 
     if (hasH) {
-      cell.innerHTML = `<span class="day-num">${day}</span><span class="day-heart">🤍</span>`;
+      cell.innerHTML = `<span class="day-num">${day}</span><span class="day-heart">${[..._calDates.get(key)].map(t => t === "N" ? "🧑‍🤝‍🧑" : "🤍").join("")}</span>`;
     } else {
       cell.innerHTML = `<span class="day-num">${day}</span>`;
     }
